@@ -1,39 +1,42 @@
-version: '3.8'
 services:
   db:
-    image: mysql:8.0
-    cap_add:
-      - SYS_NICE
-    restart: always
+    image: mysql:8
+    container_name: nodejs_mysql_db
+    restart: unless-stopped
+    env_file: .env
     environment:
-      - MYSQL_DATABASE=quotes
-      - MYSQL_ROOT_PASSWORD=mauFJcuf5dhRMQrjj
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     ports:
-      - '3306:3306'
+      - "3306:3306"
     volumes:
-      - db:/var/lib/mysql
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
-  api:
-    container_name: quotes-api
+      - dbdata:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
     build:
-      context: ./
-      target: production
-    image: quotes-api
-    depends_on:
-      - db
-    ports:
-      - 3000:3000
+      context: .
+    container_name: nodejs_mysql_api
+    restart: unless-stopped
+    env_file: .env
     environment:
-      NODE_ENV: production
-      DB_HOST: db
-      DB_PORT: 3306
-      DB_USER: root
-      DB_PASSWORD: mauFJcuf5dhRMQrjj
-      DB_NAME: quotes
-    links:
-      - db
-    volumes:
-      - ./:/src
+      DB_HOST: ${DB_HOST}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_CONN_LIMIT: ${DB_CONN_LIMIT}
+      LIST_PER_PAGE: ${LIST_PER_PAGE}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT}:3000"
+
 volumes:
-  db:
-    driver: local
+  dbdata:
